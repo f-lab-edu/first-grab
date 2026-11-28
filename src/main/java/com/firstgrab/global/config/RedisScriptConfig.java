@@ -12,4 +12,9 @@ public class RedisScriptConfig {
     public RedisScript<Long> orderReserveScript() {
         return RedisScript.of(new ClassPathResource("scripts/order_reserve.lua"), Long.class);
     }
+
+    @Bean
+    public RedisScript<Long> orderReleaseScript() {
+        return RedisScript.of(new ClassPathResource("scripts/order_release.lua"), Long.class);
+    }
 }

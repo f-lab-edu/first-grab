@@ -2,6 +2,7 @@ package com.firstgrab.domain.stock.repository;
 
 import com.firstgrab.domain.stock.OrderReservation;
 import com.firstgrab.domain.stock.OrderReserveResult;
+import com.firstgrab.domain.stock.ReleaseScope;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -22,6 +23,7 @@ public class StockRepository {
 
     private final StringRedisTemplate stringRedisTemplate;
     private final RedisScript<Long> orderReserveScript;
+    private final RedisScript<Long> orderReleaseScript;
 
     public OrderReserveResult reserve(OrderReservation reservation, Instant now, Instant expireAt) {
         validatePositive("수량", reservation.quantity());
@@ -40,6 +42,20 @@ public class StockRepository {
                 String.valueOf(expireAt.getEpochSecond()),
                 reservation.orderId());
         return OrderReserveResult.fromCode(result);
+    }
+
+    public boolean release(Long eventId, String orderId, ReleaseScope scope, Instant now) {
+        validateOrderId(orderId);
+
+        Long result = stringRedisTemplate.execute(
+                orderReleaseScript,
+                List.of(createStockKey(eventId), createBoughtKey(eventId),
+                        createReservedKey(eventId), createActiveKey(eventId)),
+                orderId,
+                toFlag(scope.isRestoreStock()),
+                toFlag(scope.isRestoreTicket()),
+                String.valueOf(now.toEpochMilli()));
+        return Long.valueOf(1L).equals(result);
     }
 
     public boolean init(Long eventId, int totalStock, Duration ttl) {
@@ -66,6 +82,16 @@ public class StockRepository {
         if (ttl.toSeconds() <= 0) {
             throw new IllegalArgumentException("TTL은 0보다 커야 합니다. ttl=" + ttl);
         }
+    }
+
+    private void validateOrderId(String orderId) {
+        if (orderId == null || orderId.isBlank()) {
+            throw new IllegalArgumentException("주문 ID는 비어 있을 수 없습니다. orderId=" + orderId);
+        }
+    }
+
+    private String toFlag(boolean value) {
+        return value ? "1" : "0";
     }
 
     private String createActiveKey(Long eventId) {
