@@ -1,7 +1,7 @@
 package com.firstgrab.domain.order.producer;
 
 import com.firstgrab.domain.order.message.OrderRequested;
-import com.firstgrab.global.exception.OrderPublishException;
+import com.firstgrab.global.exception.OrderPublishUnknownException;
 import org.apache.kafka.common.errors.SerializationException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,7 +46,7 @@ class OrderRequestProducerTest {
     }
 
     @Test
-    @DisplayName("브로커 응답 실패 시 발행 예외")
+    @DisplayName("브로커 응답 실패 시 결과 불명 예외")
     void sendBrokerFailure() {
         KafkaProducerException cause = new KafkaProducerException(
                 null, "Failed to send", new RuntimeException("broker"));
@@ -54,30 +54,41 @@ class OrderRequestProducerTest {
                 .thenReturn(CompletableFuture.failedFuture(cause));
 
         assertThatThrownBy(() -> orderRequestProducer.send(MESSAGE))
-                .isInstanceOf(OrderPublishException.class)
+                .isInstanceOf(OrderPublishUnknownException.class)
                 .hasCause(cause);
     }
 
     @Test
-    @DisplayName("전송 즉시 실패 시 발행 예외")
+    @DisplayName("전송 즉시 실패 시 결과 불명 예외")
     void sendSpringKafkaException() {
         when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE))
                 .thenThrow(new KafkaException("Send failed"));
 
         assertThatThrownBy(() -> orderRequestProducer.send(MESSAGE))
-                .isInstanceOf(OrderPublishException.class)
+                .isInstanceOf(OrderPublishUnknownException.class)
                 .hasCauseInstanceOf(KafkaException.class);
     }
 
     @Test
-    @DisplayName("브로커 연결 실패 시 발행 예외")
+    @DisplayName("브로커 연결 실패 시 결과 불명 예외")
     void sendClientKafkaException() {
         when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE))
                 .thenThrow(new org.apache.kafka.common.errors.TimeoutException("metadata"));
 
         assertThatThrownBy(() -> orderRequestProducer.send(MESSAGE))
-                .isInstanceOf(OrderPublishException.class)
+                .isInstanceOf(OrderPublishUnknownException.class)
                 .hasCauseInstanceOf(org.apache.kafka.common.errors.TimeoutException.class);
+    }
+
+    @Test
+    @DisplayName("프로듀서 상태 오류 시 결과 불명 예외")
+    void sendIllegalState() {
+        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE))
+                .thenThrow(new IllegalStateException("producer state"));
+
+        assertThatThrownBy(() -> orderRequestProducer.send(MESSAGE))
+                .isInstanceOf(OrderPublishUnknownException.class)
+                .hasCauseInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -91,13 +102,13 @@ class OrderRequestProducerTest {
     }
 
     @Test
-    @DisplayName("응답 대기 시간 초과 시 발행 예외")
+    @DisplayName("응답 대기 시간 초과 시 결과 불명 예외")
     void sendTimeout() {
         when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE))
                 .thenReturn(new CompletableFuture<>());
 
         assertThatThrownBy(() -> orderRequestProducer.send(MESSAGE))
-                .isInstanceOf(OrderPublishException.class)
+                .isInstanceOf(OrderPublishUnknownException.class)
                 .hasCauseInstanceOf(TimeoutException.class);
     }
 }

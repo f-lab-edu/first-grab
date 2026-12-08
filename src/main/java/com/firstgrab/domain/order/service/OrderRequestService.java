@@ -12,7 +12,7 @@ import com.firstgrab.global.exception.ConflictException;
 import com.firstgrab.global.exception.ErrorMessage;
 import com.firstgrab.global.exception.ForbiddenException;
 import com.firstgrab.global.exception.NotFoundException;
-import com.firstgrab.global.exception.OrderPublishException;
+import com.firstgrab.global.exception.OrderPublishUnknownException;
 import com.firstgrab.global.exception.ServiceUnavailableException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -97,7 +97,7 @@ public class OrderRequestService {
     private void publish(OrderRequested message) {
         try {
             orderRequestProducer.send(message);
-        } catch (OrderPublishException e) {
+        } catch (OrderPublishUnknownException e) {
             log.error("Order publish outcome unknown, orderId={}, eventId={}, userId={}, quantity={}",
                     message.orderId(), message.eventId(), message.userId(), message.quantity(), e);
         }

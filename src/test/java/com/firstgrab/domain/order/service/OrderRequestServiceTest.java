@@ -11,7 +11,7 @@ import com.firstgrab.global.exception.BadRequestException;
 import com.firstgrab.global.exception.ConflictException;
 import com.firstgrab.global.exception.ForbiddenException;
 import com.firstgrab.global.exception.NotFoundException;
-import com.firstgrab.global.exception.OrderPublishException;
+import com.firstgrab.global.exception.OrderPublishUnknownException;
 import com.firstgrab.global.exception.ServiceUnavailableException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -179,10 +179,10 @@ class OrderRequestServiceTest {
 
     @Test
     @DisplayName("발행 결과를 모르면 주문 ID 반환")
-    void requestPublishFailed() {
+    void requestPublishUnknown() {
         givenOpenEvent();
         givenReserveResult(OrderReserveResult.SUCCESS);
-        doThrow(new OrderPublishException("order-id", new RuntimeException("broker timeout")))
+        doThrow(new OrderPublishUnknownException("order-id", new RuntimeException("broker timeout")))
                 .when(orderRequestProducer).send(any(OrderRequested.class));
 
         String orderId = orderRequestService.request(EVENT_ID, USER_ID, QUANTITY);
