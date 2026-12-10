@@ -13,10 +13,12 @@ import com.firstgrab.global.exception.ForbiddenException;
 import com.firstgrab.global.exception.NotFoundException;
 import com.firstgrab.global.exception.OrderPublishUnknownException;
 import com.firstgrab.global.exception.ServiceUnavailableException;
+import org.apache.kafka.common.errors.SerializationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -26,6 +28,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Optional;
 
+import static com.firstgrab.domain.stock.ReleaseScope.STOCK_BOUGHT_TICKET;
 import static com.firstgrab.global.exception.ErrorMessage.EVENT_NOT_FOUND;
 import static com.firstgrab.global.exception.ErrorMessage.EVENT_NOT_OPEN;
 import static com.firstgrab.global.exception.ErrorMessage.LIMIT_EXCEEDED;
@@ -191,6 +194,49 @@ class OrderRequestServiceTest {
         verify(stockRepository, never()).release(any(), any(), any(), any());
     }
 
+    @Test
+    @DisplayName("직렬화 실패 시 예약 보상 후 예외 전파")
+    void requestSerializationFailed() {
+        givenOpenEvent();
+        givenReserveResult(OrderReserveResult.SUCCESS);
+        SerializationException exception = givenSerializationFailure();
+        when(stockRepository.release(any(), any(), any(), any())).thenReturn(true);
+
+        assertThatThrownBy(() -> orderRequestService.request(EVENT_ID, USER_ID, QUANTITY))
+                .isSameAs(exception);
+
+        verifyReleased();
+    }
+
+    @Test
+    @DisplayName("보상할 예약이 없어도 직렬화 예외 전파")
+    void requestFailNotReleased() {
+        givenOpenEvent();
+        givenReserveResult(OrderReserveResult.SUCCESS);
+        SerializationException exception = givenSerializationFailure();
+        when(stockRepository.release(any(), any(), any(), any())).thenReturn(false);
+
+        assertThatThrownBy(() -> orderRequestService.request(EVENT_ID, USER_ID, QUANTITY))
+                .isSameAs(exception);
+
+        verifyReleased();
+    }
+
+    @Test
+    @DisplayName("보상이 실패해도 직렬화 예외 전파")
+    void requestCompensationFailed() {
+        givenOpenEvent();
+        givenReserveResult(OrderReserveResult.SUCCESS);
+        SerializationException exception = givenSerializationFailure();
+        when(stockRepository.release(any(), any(), any(), any()))
+                .thenThrow(new RuntimeException("redis"));
+
+        assertThatThrownBy(() -> orderRequestService.request(EVENT_ID, USER_ID, QUANTITY))
+                .isSameAs(exception);
+
+        verifyReleased();
+    }
+
     private Event openEvent() {
         return Event.createEvent("이벤트", 10_000L, 100, PER_USER_LIMIT,
                 OPEN_START_AT, OPEN_END_AT, OPEN_START_AT);
@@ -210,5 +256,17 @@ class OrderRequestServiceTest {
         when(stockRepository.reserve(any(OrderReservation.class),
                 any(Instant.class), any(Instant.class)))
                 .thenReturn(result);
+    }
+
+    private SerializationException givenSerializationFailure() {
+        SerializationException exception = new SerializationException("invalid");
+        doThrow(exception).when(orderRequestProducer).send(any(OrderRequested.class));
+        return exception;
+    }
+
+    private void verifyReleased() {
+        ArgumentCaptor<OrderRequested> captor = ArgumentCaptor.forClass(OrderRequested.class);
+        verify(orderRequestProducer).send(captor.capture());
+        verify(stockRepository).release(EVENT_ID, captor.getValue().orderId(), STOCK_BOUGHT_TICKET, NOW_INSTANT);
     }
 }
