@@ -12,10 +12,11 @@ import com.firstgrab.global.exception.ConflictException;
 import com.firstgrab.global.exception.ErrorMessage;
 import com.firstgrab.global.exception.ForbiddenException;
 import com.firstgrab.global.exception.NotFoundException;
-import com.firstgrab.global.exception.OrderPublishException;
+import com.firstgrab.global.exception.OrderPublishUnknownException;
 import com.firstgrab.global.exception.ServiceUnavailableException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.kafka.common.errors.SerializationException;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -25,6 +26,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static com.firstgrab.domain.stock.OrderReserveResult.SUCCESS;
+import static com.firstgrab.domain.stock.ReleaseScope.STOCK_BOUGHT_TICKET;
 import static com.firstgrab.global.exception.ErrorMessage.EVENT_NOT_FOUND;
 import static com.firstgrab.global.exception.ErrorMessage.EVENT_NOT_OPEN;
 
@@ -97,8 +99,25 @@ public class OrderRequestService {
     private void publish(OrderRequested message) {
         try {
             orderRequestProducer.send(message);
-        } catch (OrderPublishException e) {
+        } catch (OrderPublishUnknownException e) {
             log.error("Order publish outcome unknown, orderId={}, eventId={}, userId={}, quantity={}",
+                    message.orderId(), message.eventId(), message.userId(), message.quantity(), e);
+        } catch (SerializationException e) {
+            compensate(message);
+            throw e;
+        }
+    }
+
+    private void compensate(OrderRequested message) {
+        try {
+            boolean released = stockRepository.release(
+                    message.eventId(), message.orderId(), STOCK_BOUGHT_TICKET, Instant.now(clock));
+            if (!released) {
+                log.warn("Order reservation not released, orderId={}, eventId={}",
+                        message.orderId(), message.eventId());
+            }
+        } catch (RuntimeException e) {
+            log.error("Order compensation failed, orderId={}, eventId={}, userId={}, quantity={}",
                     message.orderId(), message.eventId(), message.userId(), message.quantity(), e);
         }
     }
