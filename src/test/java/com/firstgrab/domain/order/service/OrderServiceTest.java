@@ -1,6 +1,7 @@
 package com.firstgrab.domain.order.service;
 
 import com.firstgrab.domain.event.repository.EventRepository;
+import com.firstgrab.domain.order.entity.FailureReason;
 import com.firstgrab.domain.order.entity.Order;
 import com.firstgrab.domain.order.entity.OrderStatus;
 import com.firstgrab.domain.order.message.OrderRequested;
@@ -72,6 +73,7 @@ class OrderServiceTest {
         assertThat(result).isEqualTo(OrderResult.FAILED);
         verify(orderRepository).save(orderCaptor.capture());
         assertThat(orderCaptor.getValue().getStatus()).isEqualTo(OrderStatus.FAILED);
+        assertThat(orderCaptor.getValue().getFailureReason()).isEqualTo(FailureReason.SOLD_OUT);
     }
 
     @Test
@@ -95,5 +97,21 @@ class OrderServiceTest {
         assertThatThrownBy(() -> orderService.placeOrder(message))
                 .isInstanceOf(InvalidOrderMessageException.class);
         verifyNoInteractions(orderRepository, eventRepository);
+    }
+
+    @Test
+    @DisplayName("이벤트가 없거나 삭제되면 실패 저장")
+    void placeOrderEventNotFound() {
+        OrderRequested message = new OrderRequested(ORDER_ID, EVENT_ID, USER_ID, QUANTITY);
+        when(orderRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
+        when(eventRepository.increaseSoldIfAvailable(EVENT_ID, QUANTITY)).thenReturn(0);
+        when(eventRepository.existsByIdAndDeletedAtIsNull(EVENT_ID)).thenReturn(false);
+
+        OrderResult result = orderService.placeOrder(message);
+
+        assertThat(result).isEqualTo(OrderResult.FAILED);
+        verify(orderRepository).save(orderCaptor.capture());
+        assertThat(orderCaptor.getValue().getStatus()).isEqualTo(OrderStatus.FAILED);
+        assertThat(orderCaptor.getValue().getFailureReason()).isEqualTo(FailureReason.EVENT_NOT_FOUND);
     }
 }

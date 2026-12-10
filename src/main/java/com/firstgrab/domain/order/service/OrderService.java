@@ -1,6 +1,7 @@
 package com.firstgrab.domain.order.service;
 
 import com.firstgrab.domain.event.repository.EventRepository;
+import com.firstgrab.domain.order.entity.FailureReason;
 import com.firstgrab.domain.order.entity.Order;
 import com.firstgrab.domain.order.message.OrderRequested;
 import com.firstgrab.domain.order.repository.OrderRepository;
@@ -31,10 +32,14 @@ public class OrderService {
                 message.eventId(), message.quantity()) > 0;
 
         if (!reserved) {
+            FailureReason reason = eventRepository.existsByIdAndDeletedAtIsNull(message.eventId())
+                    ? FailureReason.SOLD_OUT
+                    : FailureReason.EVENT_NOT_FOUND;
             orderRepository.save(Order.failed(
                     message.orderId(), message.eventId(),
-                    message.userId(), message.quantity()));
-            logFailureReason(message);
+                    message.userId(), message.quantity(), reason));
+            log.warn("Order failed, reason={}, orderId={}, eventId={}",
+                    reason, message.orderId(), message.eventId());
             return OrderResult.FAILED;
         }
 
@@ -48,15 +53,5 @@ public class OrderService {
         if (quantity <= 0) {
             throw new InvalidOrderMessageException(orderId, quantity);
         }
-    }
-
-    private void logFailureReason(OrderRequested message) {
-        if (eventRepository.existsByIdAndDeletedAtIsNull(message.eventId())) {
-            log.warn("Order failed, insufficient stock, orderId={}, eventId={}",
-                    message.orderId(), message.eventId());
-            return;
-        }
-        log.warn("Order failed, event not found or deleted, orderId={}, eventId={},",
-                message.orderId(), message.eventId());
     }
 }
