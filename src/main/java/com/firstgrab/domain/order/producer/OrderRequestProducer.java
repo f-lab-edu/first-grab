@@ -24,7 +24,7 @@ public class OrderRequestProducer {
 
     public void send(OrderRequested message) {
         try {
-            kafkaTemplate.send(ORDER_REQUESTS_TOPIC, message.orderId(), message)
+            kafkaTemplate.send(ORDER_REQUESTS_TOPIC, messageKey(message), message)
                     .get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -39,5 +39,9 @@ public class OrderRequestProducer {
                 | IllegalStateException e) {
             throw new OrderPublishUnknownException(message.orderId(), e);
         }
+    }
+
+    private String messageKey(OrderRequested message) {
+        return message.eventId() + ":" + message.userId();
     }
 }
