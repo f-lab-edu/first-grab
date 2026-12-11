@@ -74,6 +74,6 @@ public class OrderService {
                 message.userId(), message.quantity(), reason));
         log.warn("Order failed, reason={}, orderId={}, eventId={}, userId={}",
                 reason, message.orderId(), message.eventId(), message.userId());
-        return OrderResult.FAILED;
+        return OrderResult.failed(reason);
     }
 }

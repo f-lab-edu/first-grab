@@ -79,7 +79,7 @@ class OrderServiceTest {
 
         OrderResult result = orderService.placeOrder(message);
 
-        assertThat(result).isEqualTo(OrderResult.FAILED);
+        assertThat(result).isEqualTo(OrderResult.failed(FailureReason.SOLD_OUT));
         verify(orderRepository).save(orderCaptor.capture());
         assertThat(orderCaptor.getValue().getStatus()).isEqualTo(OrderStatus.FAILED);
         assertThat(orderCaptor.getValue().getFailureReason()).isEqualTo(FailureReason.SOLD_OUT);
@@ -117,7 +117,7 @@ class OrderServiceTest {
 
         OrderResult result = orderService.placeOrder(message);
 
-        assertThat(result).isEqualTo(OrderResult.FAILED);
+        assertThat(result).isEqualTo(OrderResult.failed(FailureReason.EVENT_NOT_FOUND));
         verify(eventRepository, never()).increaseSoldIfAvailable(anyLong(), anyInt());
         verify(orderRepository).save(orderCaptor.capture());
         assertThat(orderCaptor.getValue().getStatus()).isEqualTo(OrderStatus.FAILED);
@@ -134,7 +134,7 @@ class OrderServiceTest {
 
         OrderResult result = orderService.placeOrder(message);
 
-        assertThat(result).isEqualTo(OrderResult.FAILED);
+        assertThat(result).isEqualTo(OrderResult.failed(FailureReason.LIMIT_EXCEEDED));
         verify(eventRepository, never()).increaseSoldIfAvailable(anyLong(), anyInt());
         verify(orderRepository).save(orderCaptor.capture());
         assertThat(orderCaptor.getValue().getStatus()).isEqualTo(OrderStatus.FAILED);
