@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -54,6 +55,14 @@ public class OrderService {
                 message.orderId(), message.eventId(),
                 message.userId(), message.quantity()));
         return OrderResult.PENDING;
+    }
+
+    @Transactional
+    public void markCompensated(String orderId, LocalDateTime compensatedAt) {
+        orderRepository.findByOrderId(orderId)
+                .ifPresentOrElse(
+                        order -> order.markCompensated(compensatedAt),
+                        () -> log.error("Compensated order not found, orderId={}", orderId));
     }
 
     private void validateQuantity(int quantity, String orderId) {

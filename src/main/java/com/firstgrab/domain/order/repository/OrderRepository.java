@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
+import java.util.Optional;
 
 public interface OrderRepository extends JpaRepository<Order, Long> {
 
@@ -22,4 +23,6 @@ public interface OrderRepository extends JpaRepository<Order, Long> {
     long sumQuantity(@Param("eventId") Long eventId,
                      @Param("userId") Long userId,
                      @Param("statuses") Collection<OrderStatus> statuses);
+
+    Optional<Order> findByOrderId(String orderId);
 }

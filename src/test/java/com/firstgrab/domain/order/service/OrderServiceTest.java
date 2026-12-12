@@ -21,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -155,6 +156,27 @@ class OrderServiceTest {
         assertThat(result).isEqualTo(OrderResult.PENDING);
         verify(orderRepository).save(orderCaptor.capture());
         assertThat(orderCaptor.getValue().getStatus()).isEqualTo(OrderStatus.PENDING);
+    }
+
+    @Test
+    @DisplayName("보상 완료 시각 기록")
+    void markCompensated() {
+        Order order = Order.failed(ORDER_ID, EVENT_ID, USER_ID, QUANTITY, FailureReason.SOLD_OUT);
+        LocalDateTime compensatedAt = LocalDateTime.of(2026, 12, 11, 9, 0);
+        when(orderRepository.findByOrderId(ORDER_ID)).thenReturn(Optional.of(order));
+
+        orderService.markCompensated(ORDER_ID, compensatedAt);
+
+        assertThat(order.getCompensatedAt()).isEqualTo(compensatedAt);
+    }
+
+    @Test
+    @DisplayName("보상 대상 주문이 없으면 예외 없음")
+    void markCompensatedNotFound() {
+        when(orderRepository.findByOrderId(ORDER_ID)).thenReturn(Optional.empty());
+
+        assertThatCode(() -> orderService.markCompensated(ORDER_ID, LocalDateTime.now()))
+                .doesNotThrowAnyException();
     }
 
     private Event event() {
