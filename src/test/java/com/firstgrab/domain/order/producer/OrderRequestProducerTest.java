@@ -27,6 +27,7 @@ class OrderRequestProducerTest {
 
     private static final String ORDER_ID = "order-1";
     private static final OrderRequested MESSAGE = new OrderRequested(ORDER_ID, 1L, 101L, 2);
+    private static final String MESSAGE_KEY = "1:101";
 
     @Mock
     private KafkaTemplate<String, OrderRequested> kafkaTemplate;
@@ -37,12 +38,12 @@ class OrderRequestProducerTest {
     @Test
     @DisplayName("주문 요청 발행 성공")
     void sendSuccess() {
-        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE))
+        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, MESSAGE_KEY, MESSAGE))
                 .thenReturn(CompletableFuture.completedFuture(null));
 
         assertThatCode(() -> orderRequestProducer.send(MESSAGE))
                 .doesNotThrowAnyException();
-        verify(kafkaTemplate).send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE);
+        verify(kafkaTemplate).send(ORDER_REQUESTS_TOPIC, MESSAGE_KEY, MESSAGE);
     }
 
     @Test
@@ -50,7 +51,7 @@ class OrderRequestProducerTest {
     void sendBrokerFailure() {
         KafkaProducerException cause = new KafkaProducerException(
                 null, "Failed to send", new RuntimeException("broker"));
-        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE))
+        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, MESSAGE_KEY, MESSAGE))
                 .thenReturn(CompletableFuture.failedFuture(cause));
 
         assertThatThrownBy(() -> orderRequestProducer.send(MESSAGE))
@@ -61,7 +62,7 @@ class OrderRequestProducerTest {
     @Test
     @DisplayName("전송 즉시 실패 시 결과 불명 예외")
     void sendSpringKafkaException() {
-        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE))
+        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, MESSAGE_KEY, MESSAGE))
                 .thenThrow(new KafkaException("Send failed"));
 
         assertThatThrownBy(() -> orderRequestProducer.send(MESSAGE))
@@ -72,7 +73,7 @@ class OrderRequestProducerTest {
     @Test
     @DisplayName("브로커 연결 실패 시 결과 불명 예외")
     void sendClientKafkaException() {
-        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE))
+        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, MESSAGE_KEY, MESSAGE))
                 .thenThrow(new org.apache.kafka.common.errors.TimeoutException("metadata"));
 
         assertThatThrownBy(() -> orderRequestProducer.send(MESSAGE))
@@ -83,7 +84,7 @@ class OrderRequestProducerTest {
     @Test
     @DisplayName("프로듀서 상태 오류 시 결과 불명 예외")
     void sendIllegalState() {
-        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE))
+        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, MESSAGE_KEY, MESSAGE))
                 .thenThrow(new IllegalStateException("producer state"));
 
         assertThatThrownBy(() -> orderRequestProducer.send(MESSAGE))
@@ -94,7 +95,7 @@ class OrderRequestProducerTest {
     @Test
     @DisplayName("직렬화 실패 시 예외 그대로 전파")
     void sendSerializationFailure() {
-        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE))
+        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, MESSAGE_KEY, MESSAGE))
                 .thenThrow(new SerializationException("invalid"));
 
         assertThatThrownBy(() -> orderRequestProducer.send(MESSAGE))
@@ -104,7 +105,7 @@ class OrderRequestProducerTest {
     @Test
     @DisplayName("응답 대기 시간 초과 시 결과 불명 예외")
     void sendTimeout() {
-        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, ORDER_ID, MESSAGE))
+        when(kafkaTemplate.send(ORDER_REQUESTS_TOPIC, MESSAGE_KEY, MESSAGE))
                 .thenReturn(new CompletableFuture<>());
 
         assertThatThrownBy(() -> orderRequestProducer.send(MESSAGE))

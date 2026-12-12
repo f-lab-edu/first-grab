@@ -1,6 +1,8 @@
 package com.firstgrab.domain.order.consumer;
 
+import com.firstgrab.domain.order.entity.FailureReason;
 import com.firstgrab.domain.order.message.OrderRequested;
+import com.firstgrab.domain.order.service.OrderCompensationService;
 import com.firstgrab.domain.order.service.OrderResult;
 import com.firstgrab.domain.order.service.OrderService;
 import com.firstgrab.global.config.KafkaConsumerConfig;
@@ -41,6 +43,7 @@ import static com.firstgrab.global.config.KafkaTopicConfig.ORDER_REQUESTS_DLT;
 import static com.firstgrab.global.config.KafkaTopicConfig.ORDER_REQUESTS_TOPIC;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
@@ -67,6 +70,9 @@ public class OrderRequestConsumerIntegrationTest {
     @MockitoBean
     private OrderService orderService;
 
+    @MockitoBean
+    private OrderCompensationService orderCompensationService;
+
     @Autowired
     private KafkaConnectionDetails connectionDetails;
 
@@ -82,6 +88,7 @@ public class OrderRequestConsumerIntegrationTest {
         send(orderId, toJson(message));
 
         verify(orderService, timeout(10000)).placeOrder(message);
+        verify(orderCompensationService, after(1000).never()).compensate(any(), any());
     }
 
     @Test
@@ -127,6 +134,20 @@ public class OrderRequestConsumerIntegrationTest {
         assertThat(exceptionCause(record))
                 .contains("RuntimeException");
         verify(orderService, times(4)).placeOrder(message);
+    }
+
+    @Test
+    @DisplayName("실패 주문은 보상 호출")
+    void consumeFailedThenCompensate() {
+        String orderId = "order-failed";
+        OrderRequested message = new OrderRequested(orderId, 1L, 10L, 2);
+        when(orderService.placeOrder(message))
+                .thenReturn(OrderResult.failed(FailureReason.SOLD_OUT));
+
+        send(orderId, toJson(message));
+
+        verify(orderCompensationService, timeout(10000))
+                .compensate(message, FailureReason.SOLD_OUT);
     }
 
     private String toJson(OrderRequested message) {
