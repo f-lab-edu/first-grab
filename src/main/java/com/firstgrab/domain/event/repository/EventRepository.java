@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Optional;
+
 public interface EventRepository extends JpaRepository<Event, Long> {
 
     @Modifying(clearAutomatically = true)
@@ -19,4 +21,6 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     int increaseSoldIfAvailable(@Param("eventId") Long eventId, @Param("quantity") int quantity);
 
     boolean existsByIdAndDeletedAtIsNull(Long id);
+
+    Optional<Event> findByIdAndDeletedAtIsNull(Long id);
 }
