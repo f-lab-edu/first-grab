@@ -20,7 +20,5 @@ public interface EventRepository extends JpaRepository<Event, Long> {
             """)
     int increaseSoldIfAvailable(@Param("eventId") Long eventId, @Param("quantity") int quantity);
 
-    boolean existsByIdAndDeletedAtIsNull(Long id);
-
     Optional<Event> findByIdAndDeletedAtIsNull(Long id);
 }

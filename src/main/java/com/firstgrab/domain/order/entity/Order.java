@@ -13,6 +13,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+import java.time.LocalDateTime;
+
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @Entity
@@ -39,19 +41,31 @@ public class Order extends BaseEntity {
     @Column(nullable = false, length = 20)
     private OrderStatus status;
 
-    private Order(String orderId, Long eventId, Long userId, int quantity, OrderStatus status) {
+    @Enumerated(EnumType.STRING)
+    @Column(length = 50)
+    private FailureReason failureReason;
+
+    private LocalDateTime compensatedAt;
+
+    private Order(String orderId, Long eventId, Long userId, int quantity, OrderStatus status, FailureReason failureReason) {
         this.orderId = orderId;
         this.eventId = eventId;
         this.userId = userId;
         this.quantity = quantity;
         this.status = status;
+        this.failureReason = failureReason;
     }
 
     public static Order pending(String orderId, Long eventId, Long userId, int quantity) {
-        return new Order(orderId, eventId, userId, quantity, OrderStatus.PENDING);
+        return new Order(orderId, eventId, userId, quantity, OrderStatus.PENDING, null);
     }
 
-    public static Order failed(String orderId, Long eventId, Long userId, int quantity) {
-        return new Order(orderId, eventId, userId, quantity, OrderStatus.FAILED);
+    public static Order failed(String orderId, Long eventId, Long userId, int quantity,
+                               FailureReason failureReason) {
+        return new Order(orderId, eventId, userId, quantity, OrderStatus.FAILED, failureReason);
+    }
+
+    public void markCompensated(LocalDateTime compensatedAt) {
+        this.compensatedAt = compensatedAt;
     }
 }

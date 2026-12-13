@@ -38,6 +38,7 @@ public class OrderRequestProducerIntegrationTest {
 
     private static final String ORDER_ID = "order-1";
     private static final OrderRequested MESSAGE = new OrderRequested(ORDER_ID, 1L, 10L, 2);
+    private static final String MESSAGE_KEY = "1:10";
 
     @Autowired
     private OrderRequestProducer orderRequestProducer;
@@ -46,7 +47,7 @@ public class OrderRequestProducerIntegrationTest {
     private KafkaConnectionDetails connectionDetails;
 
     @Test
-    @DisplayName("주문 요청을 orderId key와 JSON으로 발행")
+    @DisplayName("주문 요청을 eventId:userId key와 JSON으로 발행")
     void sendToKafka() {
         orderRequestProducer.send(MESSAGE);
 
@@ -55,10 +56,11 @@ public class OrderRequestProducerIntegrationTest {
             ConsumerRecord<String, String> record =
                     KafkaTestUtils.getSingleRecord(consumer, ORDER_REQUESTS_TOPIC, Duration.ofSeconds(10));
 
-            assertThat(record.key()).isEqualTo(ORDER_ID);
+            assertThat(record.key()).isEqualTo(MESSAGE_KEY);
             assertThat(record.value())
                     .contains("\"orderId\":\"order-1\"")
                     .contains("\"eventId\":1")
+                    .contains("\"userId\":10")
                     .contains("\"quantity\":2");
         }
     }
