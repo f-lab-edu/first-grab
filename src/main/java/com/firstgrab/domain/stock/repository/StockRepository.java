@@ -39,7 +39,7 @@ public class StockRepository {
                 String.valueOf(reservation.quantity()),
                 String.valueOf(reservation.perUserLimit()),
                 String.valueOf(now.toEpochMilli()),
-                String.valueOf(expireAt.getEpochSecond()),
+                String.valueOf(expireAt.toEpochMilli()),
                 reservation.orderId());
         return OrderReserveResult.fromCode(result);
     }

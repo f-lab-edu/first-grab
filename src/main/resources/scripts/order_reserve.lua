@@ -3,7 +3,7 @@
 -- KEYS[3] = bought:{eventId} Hash userId -> 누적 예약 수량
 -- KEYS[4] = reserved:{eventId} Hash orderId -> "userId:quantity:admitUntil"
 -- ARGV[1] = userId, ARGV[2] = quantity, ARGV[3] = perUserLimit
--- ARGV[4] = now(ms), ARGV[5] = expireAt(epoch sec), ARGV[6] = orderId
+-- ARGV[4] = now(ms), ARGV[5] = expireAt(ms), ARGV[6] = orderId
 
 local admitUntil = redis.call('ZSCORE', KEYS[1], ARGV[1])
 if not admitUntil or tonumber(admitUntil) < tonumber(ARGV[4]) then
@@ -31,7 +31,7 @@ end
 
 redis.call('ZREM', KEYS[1], ARGV[1])
 redis.call('HINCRBY', KEYS[3], ARGV[1], quantity)
-redis.call('EXPIREAT', KEYS[3], ARGV[5], 'NX')
+redis.call('PEXPIREAT', KEYS[3], ARGV[5], 'NX')
 redis.call('HSET', KEYS[4], ARGV[6], ARGV[1] .. ':' .. ARGV[2] .. ':' .. admitUntil)
-redis.call('EXPIREAT', KEYS[4], ARGV[5], 'NX')
+redis.call('PEXPIREAT', KEYS[4], ARGV[5], 'NX')
 return redis.call('DECRBY', KEYS[2], quantity)

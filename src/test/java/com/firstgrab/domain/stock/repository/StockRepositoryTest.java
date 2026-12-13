@@ -20,6 +20,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Queue;
 import java.util.UUID;
@@ -207,8 +208,24 @@ public class StockRepositoryTest {
 
         assertThat(first).isEqualTo(SUCCESS);
         assertThat(second).isEqualTo(SUCCESS);
-        assertThat(expireTime(BOUGHT_KEY)).isEqualTo(expireAt.getEpochSecond());
-        assertThat(expireTime(RESERVED_KEY)).isEqualTo(expireAt.getEpochSecond());
+        assertThat(expireTime(BOUGHT_KEY)).isEqualTo(expireAt.toEpochMilli());
+        assertThat(expireTime(RESERVED_KEY)).isEqualTo(expireAt.toEpochMilli());
+    }
+
+    @Test
+    @DisplayName("만료 시각을 밀리초 단위로 설정")
+    void reserveExpireAtMillis() {
+        Instant base = Instant.now().truncatedTo(ChronoUnit.SECONDS).plusSeconds(2);
+        Instant now = base.plusMillis(100);
+        Instant expireAt = base.plusMillis(900);
+        stringRedisTemplate.opsForValue().set(STOCK_KEY, "10");
+        admit(USER_ID);
+
+        OrderReserveResult result = stockRepository.reserve(reservation(USER_ID, 1), now, expireAt);
+
+        assertThat(result).isEqualTo(SUCCESS);
+        assertThat(expireTime(BOUGHT_KEY)).isEqualTo(expireAt.toEpochMilli());
+        assertThat(expireTime(RESERVED_KEY)).isEqualTo(expireAt.toEpochMilli());
     }
 
     @Test
@@ -539,7 +556,7 @@ public class StockRepositoryTest {
 
     private Long expireTime(String key) {
         return stringRedisTemplate.execute(
-                RedisScript.of("return redis.call('EXPIRETIME', KEYS[1])", Long.class),
+                RedisScript.of("return redis.call('PEXPIRETIME', KEYS[1])", Long.class),
                 List.of(key));
     }
 }
