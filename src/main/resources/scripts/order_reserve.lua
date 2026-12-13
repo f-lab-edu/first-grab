@@ -1,7 +1,7 @@
 -- KEYS[1] = active:{eventId} ZSet userId -> 입장 만료 ms
 -- KEYS[2] = stock:{eventId}  String
 -- KEYS[3] = bought:{eventId} Hash userId -> 누적 예약 수량
--- KEYS[4] = reserved:{eventId} Hash orderId -> "userId:quantity:admitUntil"
+-- KEYS[4] = reserved:{eventId} Hash orderId -> "userId:quantity:admitUntil:expireAt"
 -- ARGV[1] = userId, ARGV[2] = quantity, ARGV[3] = perUserLimit
 -- ARGV[4] = now(ms), ARGV[5] = expireAt(ms), ARGV[6] = orderId
 
@@ -32,6 +32,7 @@ end
 redis.call('ZREM', KEYS[1], ARGV[1])
 redis.call('HINCRBY', KEYS[3], ARGV[1], quantity)
 redis.call('PEXPIREAT', KEYS[3], ARGV[5], 'NX')
-redis.call('HSET', KEYS[4], ARGV[6], ARGV[1] .. ':' .. ARGV[2] .. ':' .. admitUntil)
+redis.call('HSET', KEYS[4], ARGV[6],
+        ARGV[1] .. ':' .. ARGV[2] .. ':' .. admitUntil .. ':' .. ARGV[5])
 redis.call('PEXPIREAT', KEYS[4], ARGV[5], 'NX')
 return redis.call('DECRBY', KEYS[2], quantity)
