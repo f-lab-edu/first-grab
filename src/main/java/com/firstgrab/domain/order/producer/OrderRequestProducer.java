@@ -1,7 +1,7 @@
 package com.firstgrab.domain.order.producer;
 
 import com.firstgrab.domain.order.message.OrderRequested;
-import com.firstgrab.global.exception.OrderPublishException;
+import com.firstgrab.global.exception.OrderPublishUnknownException;
 import lombok.RequiredArgsConstructor;
 import org.apache.kafka.common.errors.SerializationException;
 import org.springframework.kafka.KafkaException;
@@ -28,15 +28,16 @@ public class OrderRequestProducer {
                     .get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new OrderPublishException(message.orderId(), e);
+            throw new OrderPublishUnknownException(message.orderId(), e);
         } catch (ExecutionException e) {
-            throw new OrderPublishException(message.orderId(), e.getCause());
+            throw new OrderPublishUnknownException(message.orderId(), e.getCause());
         } catch (SerializationException e) {
             throw e;
         } catch (TimeoutException
                  | KafkaException
-                 | org.apache.kafka.common.KafkaException e) {
-            throw new OrderPublishException(message.orderId(), e);
+                 | org.apache.kafka.common.KafkaException
+                | IllegalStateException e) {
+            throw new OrderPublishUnknownException(message.orderId(), e);
         }
     }
 }
