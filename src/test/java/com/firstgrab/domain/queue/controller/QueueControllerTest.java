@@ -53,14 +53,16 @@ public class QueueControllerTest {
     @DisplayName("대기열 진입 성공")
     void enterSuccess() throws Exception {
         when(queueService.enter(EVENT_ID, USER_ID))
-                .thenReturn(new QueueEntryResult(1L, 1));
+                .thenReturn(QueueEntryResult.waiting(1L, 1));
 
         mockMvc.perform(post("/api/events/{eventId}/queue", EVENT_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value(200))
                 .andExpect(jsonPath("$.message").value(QUEUE_ENTER_SUCCESS))
+                .andExpect(jsonPath("$.data.status").value("WAITING"))
                 .andExpect(jsonPath("$.data.position").value(1))
-                .andExpect(jsonPath("$.data.pollIntervalSeconds").value(1));
+                .andExpect(jsonPath("$.data.pollIntervalSeconds").value(1))
+                .andExpect(jsonPath("$.data.admitRemainingSeconds").doesNotExist());
     }
 
     @Test
@@ -105,14 +107,16 @@ public class QueueControllerTest {
     @DisplayName("대기 순번 조회 성공")
     void getPositionSuccess() throws Exception {
         when(queueService.getPosition(EVENT_ID, USER_ID))
-                .thenReturn(new QueueEntryResult(1L, 1));
+                .thenReturn(QueueEntryResult.waiting(1L, 1));
 
         mockMvc.perform(get("/api/events/{eventId}/queue", EVENT_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value(200))
                 .andExpect(jsonPath("$.message").value(QUEUE_POSITION_SUCCESS))
+                .andExpect(jsonPath("$.data.status").value("WAITING"))
                 .andExpect(jsonPath("$.data.position").value(1))
-                .andExpect(jsonPath("$.data.pollIntervalSeconds").value(1));
+                .andExpect(jsonPath("$.data.pollIntervalSeconds").value(1))
+                .andExpect(jsonPath("$.data.admitRemainingSeconds").doesNotExist());
     }
 
     @Test
@@ -126,5 +130,19 @@ public class QueueControllerTest {
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404))
                 .andExpect(jsonPath("$.message").value(NOT_IN_QUEUE));
+    }
+
+    @Test
+    @WithMockUserId
+    @DisplayName("입장한 사용자의 순번 조회 성공")
+    void getPositionAdmitted() throws Exception {
+        when(queueService.getPosition(EVENT_ID, USER_ID))
+                .thenReturn(QueueEntryResult.admitted(170L));
+
+        mockMvc.perform(get("/api/events/{eventId}/queue", EVENT_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ADMITTED"))
+                .andExpect(jsonPath("$.data.admitRemainingSeconds").value(170))
+                .andExpect(jsonPath("$.data.position").doesNotExist());
     }
 }

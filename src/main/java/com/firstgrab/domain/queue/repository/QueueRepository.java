@@ -8,7 +8,6 @@ import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 
 @RequiredArgsConstructor
 @Repository
@@ -40,19 +39,6 @@ public class QueueRepository {
                 String.valueOf(now.toEpochMilli()),
                 String.valueOf(expireAt.toEpochMilli()));
         return QueueStatus.from(result);
-    }
-
-    public void addIfAbsent(Long eventId, Long userId, long enteredAt, Instant expireAt) {
-        String key = createQueueKey(eventId);
-        stringRedisTemplate.opsForZSet()
-                .addIfAbsent(key, String.valueOf(userId), enteredAt);
-        stringRedisTemplate.expireAt(key, expireAt);
-    }
-
-    // 3단계에서 제거
-    public Optional<Long> findRank(Long eventId, Long userId) {
-        return Optional.ofNullable(stringRedisTemplate.opsForZSet()
-                .rank(createQueueKey(eventId), String.valueOf(userId)));
     }
 
     private void validateExpireAt(Instant expireAt, Instant now) {
