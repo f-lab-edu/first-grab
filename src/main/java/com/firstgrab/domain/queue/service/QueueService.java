@@ -42,7 +42,7 @@ public class QueueService {
         QueueStatus status = queueRepository.enter(eventId, userId, now, expireAt);
         if (status.state() == QueueState.NOT_FOUND) {
             throw new IllegalStateException(
-                    "대기열 진입 직후 상태를 찾을 수 없습니다. eventid=" + eventId + ", userId" + userId);
+                    "대기열 진입 직후 상태를 찾을 수 없습니다. eventId=" + eventId + ", userId" + userId);
         }
 
         QueueEntryResult result = toResult(status, now);

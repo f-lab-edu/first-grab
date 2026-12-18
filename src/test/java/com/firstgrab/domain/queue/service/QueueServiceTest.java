@@ -27,7 +27,6 @@ import static com.firstgrab.global.exception.ErrorMessage.EVENT_NOT_OPEN;
 import static com.firstgrab.global.exception.ErrorMessage.NOT_IN_QUEUE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
