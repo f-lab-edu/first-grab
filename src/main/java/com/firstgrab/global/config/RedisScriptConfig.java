@@ -5,6 +5,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.script.RedisScript;
 
+import java.util.List;
+
 @Configuration
 public class RedisScriptConfig {
 
@@ -16,5 +18,15 @@ public class RedisScriptConfig {
     @Bean
     public RedisScript<Long> orderReleaseScript() {
         return RedisScript.of(new ClassPathResource("scripts/order_release.lua"), Long.class);
+    }
+
+    @Bean
+    public RedisScript<List> queueStatusScript() {
+        return RedisScript.of(new ClassPathResource("scripts/queue_status.lua"), List.class);
+    }
+
+    @Bean
+    public RedisScript<List> queueEnterScript() {
+        return RedisScript.of(new ClassPathResource("scripts/queue_enter.lua"), List.class);
     }
 }

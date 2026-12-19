@@ -1,6 +1,6 @@
 -- KEYS[1] = stock:{eventId}
 -- KEYS[2] = bought:{eventId}
--- KEYS[3] = reserved:{eventId}
+-- KEYS[3] = reserved:{eventId}  Hash orderId -> "userId:quantity:admitUntil:expireAt"
 -- KEYS[4] = active:{eventId}
 
 -- ARGV[1] = orderId
@@ -13,9 +13,16 @@ if not record then
     return 0
 end
 
-local userId, quantity, admitUntil = string.match(record, '^([^:]+):([^:]+):([^:]+)$')
+local userId, quantity, admitUntil, expireAt = string.match(record, '^(%d+):(%d+):(%d+):(%d+)$')
 if not userId then
     return redis.error_reply('malformed reservation, orderId=' .. ARGV[1])
+end
+
+local quantityNum = tonumber(quantity)
+local admitUntilMs = tonumber(admitUntil)
+local expireAtMs = tonumber(expireAt)
+if quantityNum <= 0 or expireAtMs <= admitUntilMs then
+    return redis.error_reply('invalid reservation, orderId=' .. ARGV[1])
 end
 
 redis.call('HDEL', KEYS[3], ARGV[1])
@@ -30,12 +37,9 @@ if redis.call('HEXISTS', KEYS[2], userId) == 1 then
     end
 end
 
-if ARGV[3] == '1' and tonumber(admitUntil) > tonumber(ARGV[4]) then
-    local created = redis.call('EXISTS', KEYS[4]) == 0
+if ARGV[3] == '1' and admitUntilMs > tonumber(ARGV[4]) then
     redis.call('ZADD', KEYS[4], 'NX', admitUntil, userId)
-    if created then
-        redis.call('PEXPIREAT', KEYS[4], admitUntil)
-    end
+    redis.call('PEXPIREAT', KEYS[4], expireAt)
 end
 
 return 1

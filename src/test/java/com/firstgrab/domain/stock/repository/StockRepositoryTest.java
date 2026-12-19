@@ -323,7 +323,7 @@ public class StockRepositoryTest {
     }
 
     @Test
-    @DisplayName("예약 기록이 userId:quantity:admitUntil 형식으로 저장됨")
+    @DisplayName("예약 기록이 userId:quantity:admitUntil:expireAt 형식으로 저장됨")
     void reserveSavesReservation() {
         String orderId = "order-1";
         long admitUntil = now.plus(Duration.ofMinutes(5)).toEpochMilli();
@@ -335,7 +335,7 @@ public class StockRepositoryTest {
 
         assertThat(result).isEqualTo(SUCCESS);
         assertThat(stringRedisTemplate.opsForHash().get(RESERVED_KEY, orderId))
-                .isEqualTo(USER_ID + ":2:" + admitUntil);
+                .isEqualTo(USER_ID + ":2:" + admitUntil + ":" + expireAt.toEpochMilli());
         assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, String.valueOf(USER_ID))).isNull();
     }
 
@@ -506,21 +506,94 @@ public class StockRepositoryTest {
         assertThat(stringRedisTemplate.opsForHash().hasKey(RESERVED_KEY, orderId)).isTrue();
     }
 
-    @Test
-    @DisplayName("예약 기록 형식이 잘못되면 예외가 발생하고 기록은 유지")
-    void releaseMalformedReservation() {
+    @ParameterizedTest
+    @ValueSource(strings = {"malformed", "1:2:1000", "1:a:1000:2000", "1:-2:1000:2000", "1:2:1000:2000:3000"})
+    @DisplayName("예약 기록 형식이 잘못되면 예외가 발생하고 아무것도 변경하지 않음")
+    void releaseMalformedReservation(String record) {
         String orderId = UUID.randomUUID().toString();
         stringRedisTemplate.opsForValue().set(STOCK_KEY, "8");
         stringRedisTemplate.opsForHash().put(BOUGHT_KEY, String.valueOf(USER_ID), "2");
-        stringRedisTemplate.opsForHash().put(RESERVED_KEY, orderId, "malformed");
+        stringRedisTemplate.opsForHash().put(RESERVED_KEY, orderId, record);
 
         assertThatThrownBy(() -> stockRepository.release(EVENT_ID, orderId, STOCK_BOUGHT_TICKET, now))
                 .isInstanceOf(RedisSystemException.class)
                 .hasStackTraceContaining("malformed reservation");
 
-        assertThat(stringRedisTemplate.opsForHash().get(RESERVED_KEY, orderId)).isEqualTo("malformed");
-        assertThat(stringRedisTemplate.opsForValue().get(STOCK_KEY)).isEqualTo("8");
-        assertThat(stringRedisTemplate.opsForHash().get(BOUGHT_KEY, String.valueOf(USER_ID))).isEqualTo("2");
+        assertNothingReleased(orderId, record);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"1:0:1000:2000", "1:2:2000:1000", "1:2:2000:2000"})
+    @DisplayName("예약 기록 값이 잘못되면 예외가 발생하고 아무것도 변경하지 않음")
+    void releaseInvalidReservation(String record) {
+        String orderId = UUID.randomUUID().toString();
+        stringRedisTemplate.opsForValue().set(STOCK_KEY, "8");
+        stringRedisTemplate.opsForHash().put(BOUGHT_KEY, String.valueOf(USER_ID), "2");
+        stringRedisTemplate.opsForHash().put(RESERVED_KEY, orderId, record);
+
+        assertThatThrownBy(() -> stockRepository.release(EVENT_ID, orderId, STOCK_BOUGHT_TICKET, now))
+                .isInstanceOf(RedisSystemException.class)
+                .hasStackTraceContaining("invalid reservation");
+
+        assertNothingReleased(orderId, record);
+    }
+
+    @Test
+    @DisplayName("입장권을 복원하면 active 키 만료 시각을 예약 기록의 expireAt으로 설정")
+    void releaseSetsActiveExpireAt() {
+        stringRedisTemplate.opsForValue().set(STOCK_KEY, "10");
+        admit(USER_ID);
+        String orderId = reserveSuccessfully(USER_ID, 2);
+
+        boolean released = stockRepository.release(EVENT_ID, orderId, STOCK_BOUGHT_TICKET, now);
+
+        assertThat(released).isTrue();
+        assertThat(expireTime(ACTIVE_KEY)).isEqualTo(expireAt.toEpochMilli());
+    }
+
+    @Test
+    @DisplayName("active 키가 삭제된 뒤 입장권을 연속 복원해도 모두 원래 만료 시각으로 유지")
+    void releaseRestoresTicketsAfterActiveDeleted() {
+        long otherUserId = 2L;
+        long admitUntil = now.plus(Duration.ofMinutes(3)).toEpochMilli();
+        long otherAdmitUntil = now.plus(Duration.ofMinutes(5)).toEpochMilli();
+        stringRedisTemplate.opsForValue().set(STOCK_KEY, "10");
+        stringRedisTemplate.opsForZSet().add(ACTIVE_KEY, String.valueOf(USER_ID), admitUntil);
+        stringRedisTemplate.opsForZSet().add(ACTIVE_KEY, String.valueOf(otherUserId), otherAdmitUntil);
+        String orderId = reserveSuccessfully(USER_ID, 1);
+        String otherOrderId = reserveSuccessfully(otherUserId, 1);
+        assertThat(stringRedisTemplate.hasKey(ACTIVE_KEY)).isFalse();
+
+        boolean released = stockRepository.release(EVENT_ID, orderId, STOCK_BOUGHT_TICKET, now);
+        boolean otherReleased = stockRepository.release(EVENT_ID, otherOrderId, STOCK_BOUGHT_TICKET, now);
+
+        assertThat(released).isTrue();
+        assertThat(otherReleased).isTrue();
+        assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, String.valueOf(USER_ID)))
+                .isEqualTo((double) admitUntil);
+        assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, String.valueOf(otherUserId)))
+                .isEqualTo((double) otherAdmitUntil);
+        assertThat(expireTime(ACTIVE_KEY)).isEqualTo(expireAt.toEpochMilli());
+    }
+
+    @Test
+    @DisplayName("active 키에 짧은 만료 시각이 걸려 있어도 복원하면 expireAt으로 변경")
+    void releaseFixesShortActiveTtl() {
+        long otherUserId = 2L;
+        Instant shortExpireAt = now.plus(Duration.ofMinutes(1));
+        stringRedisTemplate.opsForValue().set(STOCK_KEY, "10");
+        admit(USER_ID);
+        String orderId = reserveSuccessfully(USER_ID, 1);
+        stringRedisTemplate.opsForZSet().add(ACTIVE_KEY, String.valueOf(otherUserId), shortExpireAt.toEpochMilli());
+        stringRedisTemplate.expireAt(ACTIVE_KEY, shortExpireAt);
+        assertThat(expireTime(ACTIVE_KEY)).isEqualTo(shortExpireAt.toEpochMilli());
+
+        boolean released = stockRepository.release(EVENT_ID, orderId, STOCK_BOUGHT_TICKET, now);
+
+        assertThat(released).isTrue();
+
+        assertThat(expireTime(ACTIVE_KEY)).isEqualTo(expireAt.toEpochMilli());
+        assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, String.valueOf(otherUserId))).isNotNull();
     }
 
     @ParameterizedTest
@@ -552,6 +625,13 @@ public class StockRepositoryTest {
         assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, String.valueOf(userId))).isNotNull();
         assertThat(stringRedisTemplate.opsForHash().hasKey(BOUGHT_KEY, String.valueOf(userId))).isFalse();
         assertThat(stringRedisTemplate.hasKey(RESERVED_KEY)).isFalse();
+    }
+
+    private void assertNothingReleased(String orderId, String record) {
+        assertThat(stringRedisTemplate.opsForHash().get(RESERVED_KEY, orderId)).isEqualTo(record);
+        assertThat(stringRedisTemplate.opsForValue().get(STOCK_KEY)).isEqualTo("8");
+        assertThat(stringRedisTemplate.opsForHash().get(BOUGHT_KEY, String.valueOf(USER_ID))).isEqualTo("2");
+        assertThat(stringRedisTemplate.hasKey(ACTIVE_KEY)).isFalse();
     }
 
     private Long expireTime(String key) {
