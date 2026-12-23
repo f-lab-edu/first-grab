@@ -49,3 +49,9 @@ kafka-retry:
   initial-interval-ms: 1000
   max-interval-ms: 30000
   max-retries: 8
+
+admission:
+  enabled: true
+  fixed-delay: 1s
+  batch-size: 10
+  ttl: 3m

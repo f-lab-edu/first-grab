@@ -20,6 +20,7 @@ public class StockRepository {
     private static final String STOCK_KEY_PREFIX = "stock:";
     private static final String BOUGHT_KEY_PREFIX = "bought:";
     private static final String RESERVED_KEY_PREFIX = "reserved:";
+    private static final String QUEUE_KEY_PREFIX = "queue:";
 
     private final StringRedisTemplate stringRedisTemplate;
     private final RedisScript<Long> orderReserveScript;
@@ -50,7 +51,7 @@ public class StockRepository {
         Long result = stringRedisTemplate.execute(
                 orderReleaseScript,
                 List.of(createStockKey(eventId), createBoughtKey(eventId),
-                        createReservedKey(eventId), createActiveKey(eventId)),
+                        createReservedKey(eventId), createActiveKey(eventId), createQueueKey(eventId)),
                 orderId,
                 toFlag(scope.isRestoreStock()),
                 toFlag(scope.isRestoreTicket()),
@@ -108,5 +109,9 @@ public class StockRepository {
 
     private String createReservedKey(Long eventId) {
         return RESERVED_KEY_PREFIX + "{" + eventId + "}";
+    }
+
+    private String createQueueKey(Long eventId) {
+        return QUEUE_KEY_PREFIX + "{" + eventId + "}";
     }
 }

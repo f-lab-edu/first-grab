@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 public interface EventRepository extends JpaRepository<Event, Long> {
@@ -21,4 +23,13 @@ public interface EventRepository extends JpaRepository<Event, Long> {
     int increaseSoldIfAvailable(@Param("eventId") Long eventId, @Param("quantity") int quantity);
 
     Optional<Event> findByIdAndDeletedAtIsNull(Long id);
+
+    @Query("""
+            SELECT e
+            FROM Event e
+            WHERE e.startAt <= :now
+              AND e.endAt > :now
+              AND e.deletedAt IS NULL
+            """)
+    List<Event> findOpenEvents(@Param("now") LocalDateTime now);
 }

@@ -29,4 +29,9 @@ public class RedisScriptConfig {
     public RedisScript<List> queueEnterScript() {
         return RedisScript.of(new ClassPathResource("scripts/queue_enter.lua"), List.class);
     }
+
+    @Bean
+    public RedisScript<Long> queueAdmitScript() {
+        return RedisScript.of(new ClassPathResource("scripts/queue_admit.lua"), Long.class);
+    }
 }

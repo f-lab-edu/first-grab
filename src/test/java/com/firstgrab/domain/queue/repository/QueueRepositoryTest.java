@@ -27,6 +27,7 @@ public class QueueRepositoryTest {
 
     private static final Long EVENT_ID = 1L;
     private static final Long USER_ID = 1L;
+    private static final int BATCH_SIZE = 10;
     private static final String ACTIVE_KEY = "active:{" + EVENT_ID + "}";
     private static final String QUEUE_KEY = "queue:{" + EVENT_ID + "}";
 
@@ -38,6 +39,7 @@ public class QueueRepositoryTest {
 
     private Instant now;
     private Instant expireAt;
+    private Instant admitUntil;
 
     @BeforeEach
     void setUp() {
@@ -47,23 +49,23 @@ public class QueueRepositoryTest {
         });
         now = Instant.now();
         expireAt = now.plus(Duration.ofHours(1));
+        admitUntil = now.plus(Duration.ofMinutes(3));
     }
 
     @Test
     @DisplayName("유효한 입장권이 있으면 ADMITTED와 입장 만료 시각 반환")
     void findStatusAdmitted() {
-        long admitUntil = now.plus(Duration.ofMinutes(3)).toEpochMilli();
-        admit(USER_ID, admitUntil);
+        addTicket(USER_ID, admitUntil.toEpochMilli());
 
         QueueStatus status = queueRepository.findStatus(EVENT_ID, USER_ID, now);
 
-        assertThat(status).isEqualTo(QueueStatus.admitted(admitUntil));
+        assertThat(status).isEqualTo(QueueStatus.admitted(admitUntil.toEpochMilli()));
     }
 
     @Test
     @DisplayName("입장 만료 시각이 현재와 같으면 ADMITTED")
     void findStatusAdmittedAtBoundary() {
-        admit(USER_ID, now.toEpochMilli());
+        addTicket(USER_ID, now.toEpochMilli());
 
         QueueStatus status = queueRepository.findStatus(EVENT_ID, USER_ID, now);
 
@@ -73,7 +75,7 @@ public class QueueRepositoryTest {
     @Test
     @DisplayName("입장권이 만료되고 대기열에도 없으면 NOT_FOUND")
     void findStatusExpiredTicket() {
-        admit(USER_ID, now.minusMillis(1).toEpochMilli());
+        addTicket(USER_ID, now.minusMillis(1).toEpochMilli());
 
         QueueStatus status = queueRepository.findStatus(EVENT_ID, USER_ID, now);
 
@@ -83,7 +85,7 @@ public class QueueRepositoryTest {
     @Test
     @DisplayName("입장권이 만료됐지만 대기열에 있으면 WAITING")
     void findStatusExpiredTicketInQueue() {
-        admit(USER_ID, now.minusMillis(1).toEpochMilli());
+        addTicket(USER_ID, now.minusMillis(1).toEpochMilli());
         stringRedisTemplate.opsForZSet().add(QUEUE_KEY,
                 String.valueOf(USER_ID), now.toEpochMilli());
 
@@ -125,19 +127,18 @@ public class QueueRepositoryTest {
     @Test
     @DisplayName("유효한 입장권이 있으면 대기열에 등록하지 않고 ADMITTED 반환")
     void enterAlreadyAdmitted() {
-        long admitUntil = now.plus(Duration.ofMinutes(3)).toEpochMilli();
-        admit(USER_ID, admitUntil);
+        addTicket(USER_ID, admitUntil.toEpochMilli());
 
         QueueStatus status = queueRepository.enter(EVENT_ID, USER_ID, now, expireAt);
 
-        assertThat(status).isEqualTo(QueueStatus.admitted(admitUntil));
+        assertThat(status).isEqualTo(QueueStatus.admitted(admitUntil.toEpochMilli()));
         assertThat(stringRedisTemplate.hasKey(QUEUE_KEY)).isFalse();
     }
 
     @Test
     @DisplayName("입장권이 만료됐으면 대기열에 등록하고 WAITING 반환")
     void enterExpiredTicket() {
-        admit(USER_ID, now.minusMillis(1).toEpochMilli());
+        addTicket(USER_ID, now.minusMillis(1).toEpochMilli());
 
         QueueStatus status = queueRepository.enter(EVENT_ID, USER_ID, now, expireAt);
 
@@ -166,8 +167,109 @@ public class QueueRepositoryTest {
                 .hasMessageContaining("만료 시각");
     }
 
-    private void admit(long userId, long admitUntil) {
+    @Test
+    @DisplayName("진입 순서대로 입장시키고 입장 만료 시각을 score로 저장")
+    void admitMovesUsersInOrder() {
+        enqueue(3L, 1000);
+        enqueue(1L, 2000);
+        enqueue(2L, 3000);
+
+        long admitted = queueRepository.admit(EVENT_ID, now, admitUntil, 2, expireAt);
+
+        assertThat(admitted).isEqualTo(2);
+        assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, "3"))
+                .isEqualTo((double) admitUntil.toEpochMilli());
+        assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, "1"))
+                .isEqualTo((double) admitUntil.toEpochMilli());
+        assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, "2")).isNull();
+        assertThat(stringRedisTemplate.opsForZSet().range(QUEUE_KEY, 0, -1)).containsExactly("2");
+    }
+
+    @Test
+    @DisplayName("batchSize만큼만 입장시키고 나머지는 대기열에 남김")
+    void admitBatchSizeLimit() {
+        for (long userId = 1; userId <= 15; userId++) {
+            enqueue(userId, userId * 1000);
+        }
+
+        long admitted = queueRepository.admit(EVENT_ID, now, admitUntil, BATCH_SIZE, expireAt);
+
+        assertThat(admitted).isEqualTo(BATCH_SIZE);
+        assertThat(stringRedisTemplate.opsForZSet().zCard(ACTIVE_KEY)).isEqualTo(10L);
+        assertThat(stringRedisTemplate.opsForZSet().range(QUEUE_KEY, 0, -1))
+                .containsExactly("11", "12", "13", "14", "15");
+    }
+
+    @Test
+    @DisplayName("대기열이 비어 있으면 0 반환, active 키를 만들지 않음")
+    void admitEmptyQueue() {
+        long admitted = queueRepository.admit(EVENT_ID, now, admitUntil, BATCH_SIZE, expireAt);
+
+        assertThat(admitted).isZero();
+        assertThat(stringRedisTemplate.hasKey(ACTIVE_KEY)).isFalse();
+    }
+
+    @Test
+    @DisplayName("만료된 입장권만 삭제하고 만료 시각이 현재와 같은 입장권은 유지")
+    void admitRemovesExpired() {
+        addTicket(1L, now.minusMillis(1).toEpochMilli());
+        addTicket(2L, now.toEpochMilli());
+        addTicket(3L, now.plus(Duration.ofMinutes(1)).toEpochMilli());
+
+        long admitted = queueRepository.admit(EVENT_ID, now, admitUntil, BATCH_SIZE, expireAt);
+
+        assertThat(admitted).isZero();
+        assertThat(stringRedisTemplate.opsForZSet().range(ACTIVE_KEY, 0, -1))
+                .containsExactly("2", "3");
+    }
+
+    @Test
+    @DisplayName("입장시키면 active 키 만료 시각을 expireAt으로 설정")
+    void admitSetsExpireAt() {
+        enqueue(USER_ID, 1000);
+
+        queueRepository.admit(EVENT_ID, now, admitUntil, BATCH_SIZE, expireAt);
+
+        assertThat(expireTime(ACTIVE_KEY)).isEqualTo(expireAt.toEpochMilli());
+    }
+
+    @Test
+    @DisplayName("대기열에서 꺼낸 사용자는 기존 입장권이 있어도 새 입장 만료 시각으로 입장")
+    void admitOverwritesExistingTicket() {
+        addTicket(1L, now.plus(Duration.ofMinutes(1)).toEpochMilli());
+        enqueue(1L, 1000);
+        enqueue(2L, 2000);
+
+        long admitted = queueRepository.admit(EVENT_ID, now, admitUntil, BATCH_SIZE, expireAt);
+
+        assertThat(admitted).isEqualTo(2);
+        assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, "1"))
+                .isEqualTo((double) admitUntil.toEpochMilli());
+        assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, "2"))
+                .isEqualTo((double) admitUntil.toEpochMilli());
+        assertThat(stringRedisTemplate.hasKey(QUEUE_KEY)).isFalse();
+    }
+
+    @Test
+    @DisplayName("만료된 입장권이 남은 사용자는 새 입장 만료 시각으로 입장")
+    void admitExpiredTicketInQueue() {
+        addTicket(1L, now.minusMillis(1).toEpochMilli());
+        enqueue(1L, 1000);
+
+        long admitted = queueRepository.admit(EVENT_ID, now, admitUntil, BATCH_SIZE, expireAt);
+
+        assertThat(admitted).isEqualTo(1);
+        assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, "1"))
+                .isEqualTo((double) admitUntil.toEpochMilli());
+        assertThat(stringRedisTemplate.hasKey(QUEUE_KEY)).isFalse();
+    }
+
+    private void addTicket(long userId, long admitUntil) {
         stringRedisTemplate.opsForZSet().add(ACTIVE_KEY, String.valueOf(userId), admitUntil);
+    }
+
+    private void enqueue(long userId, long enteredAt) {
+        stringRedisTemplate.opsForZSet().add(QUEUE_KEY, String.valueOf(userId), enteredAt);
     }
 
     private Long expireTime(String key) {

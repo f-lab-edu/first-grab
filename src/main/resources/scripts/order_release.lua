@@ -2,6 +2,7 @@
 -- KEYS[2] = bought:{eventId}
 -- KEYS[3] = reserved:{eventId}  Hash orderId -> "userId:quantity:admitUntil:expireAt"
 -- KEYS[4] = active:{eventId}
+-- KEYS[5] = queue:{eventId}
 
 -- ARGV[1] = orderId
 -- ARGV[2] = 재고 복원 여부 ("1" / "0")
@@ -40,6 +41,7 @@ end
 if ARGV[3] == '1' and admitUntilMs > tonumber(ARGV[4]) then
     redis.call('ZADD', KEYS[4], 'NX', admitUntil, userId)
     redis.call('PEXPIREAT', KEYS[4], expireAt)
+    redis.call('ZREM', KEYS[5], userId)
 end
 
 return 1
