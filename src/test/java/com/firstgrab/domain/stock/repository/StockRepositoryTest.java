@@ -53,6 +53,7 @@ public class StockRepositoryTest {
     private static final String STOCK_KEY = "stock:{" + EVENT_ID + "}";
     private static final String BOUGHT_KEY = "bought:{" + EVENT_ID + "}";
     private static final String RESERVED_KEY = "reserved:{" + EVENT_ID + "}";
+    private static final String QUEUE_KEY = "queue:{" + EVENT_ID + "}";
     private static final Duration STOCK_TTL = Duration.ofHours(1);
 
     @Autowired
@@ -604,6 +605,38 @@ public class StockRepositoryTest {
         assertThatThrownBy(() -> stockRepository.release(EVENT_ID, orderId, STOCK_BOUGHT_TICKET, now))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("주문 ID");
+    }
+
+    @Test
+    @DisplayName("입장권을 복원하면 대기열에서 제거")
+    void releaseTicketRemovesFromQueue() {
+        stringRedisTemplate.opsForValue().set(STOCK_KEY, "10");
+        admit(USER_ID);
+        Double admitUntil = stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, String.valueOf(USER_ID));
+        String orderId = reserveSuccessfully(USER_ID, 2);
+        stringRedisTemplate.opsForZSet().add(QUEUE_KEY, String.valueOf(USER_ID), now.toEpochMilli());
+
+        boolean released = stockRepository.release(EVENT_ID, orderId, STOCK_BOUGHT_TICKET, now);
+
+        assertThat(released).isTrue();
+        assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, String.valueOf(USER_ID))).isEqualTo(admitUntil);
+        assertThat(stringRedisTemplate.opsForZSet().score(QUEUE_KEY, String.valueOf(USER_ID))).isNull();
+    }
+
+    @Test
+    @DisplayName("입장권이 만료돼 복원하지 않으면 대기열 유지")
+    void releaseExpiredTicketKeepsQueue() {
+        stringRedisTemplate.opsForValue().set(STOCK_KEY, "10");
+        admit(USER_ID);
+        String orderId = reserveSuccessfully(USER_ID, 2);
+        stringRedisTemplate.opsForZSet().add(QUEUE_KEY, String.valueOf(USER_ID), now.toEpochMilli());
+        Instant afterAdmitExpired = now.plus(Duration.ofMinutes(10));
+
+        boolean released = stockRepository.release(EVENT_ID, orderId, STOCK_BOUGHT_TICKET, afterAdmitExpired);
+
+        assertThat(released).isTrue();
+        assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, String.valueOf(USER_ID))).isNull();
+        assertThat(stringRedisTemplate.opsForZSet().score(QUEUE_KEY, String.valueOf(USER_ID))).isNotNull();
     }
 
     private void admit(long userId) {
