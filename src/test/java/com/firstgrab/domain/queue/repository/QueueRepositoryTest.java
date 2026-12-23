@@ -234,18 +234,17 @@ public class QueueRepositoryTest {
     }
 
     @Test
-    @DisplayName("유효한 입장권이 있는 사용자는 대기열에서만 제거하고 입장 인원에 세지 않음")
-    void admitSkipsAlreadyAdmitted() {
-        long existingAdmitUntil = now.plus(Duration.ofMinutes(1)).toEpochMilli();
-        addTicket(1L, existingAdmitUntil);
+    @DisplayName("대기열에서 꺼낸 사용자는 기존 입장권이 있어도 새 입장 만료 시각으로 입장")
+    void admitOverwritesExistingTicket() {
+        addTicket(1L, now.plus(Duration.ofMinutes(1)).toEpochMilli());
         enqueue(1L, 1000);
         enqueue(2L, 2000);
 
         long admitted = queueRepository.admit(EVENT_ID, now, admitUntil, BATCH_SIZE, expireAt);
 
-        assertThat(admitted).isEqualTo(1);
+        assertThat(admitted).isEqualTo(2);
         assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, "1"))
-                .isEqualTo((double) existingAdmitUntil);
+                .isEqualTo((double) admitUntil.toEpochMilli());
         assertThat(stringRedisTemplate.opsForZSet().score(ACTIVE_KEY, "2"))
                 .isEqualTo((double) admitUntil.toEpochMilli());
         assertThat(stringRedisTemplate.hasKey(QUEUE_KEY)).isFalse();

@@ -4,19 +4,13 @@
 -- ARGV[4] = expireAt(epoch ms, endAt + 1h)
 -- 반환: 이번 회차에 입장시킨 인원
 
-local now = tonumber(ARGV[1])
-
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', '(' .. ARGV[1])
 
 local popped = redis.call('ZPOPMIN', KEYS[2], ARGV[3])
 local admitted = 0
 for i = 1, #popped, 2 do
-    local userId = popped[i]
-    local current = redis.call('ZSCORE', KEYS[1], userId)
-    if not (current and tonumber(current) >= now) then
-        redis.call('ZADD', KEYS[1], ARGV[2], userId)
-        admitted = admitted + 1
-    end
+    redis.call('ZADD', KEYS[1], ARGV[2], popped[i])
+    admitted = admitted + 1
 end
 
 if admitted > 0 then
