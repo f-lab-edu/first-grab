@@ -87,6 +87,29 @@ class AdmissionSchedulerTest {
         verifyNoInteractions(queueRepository);
     }
 
+    @Test
+    @DisplayName("종료까지 입장 유효 시간보다 적게 남았으면 입장 만료 시각을 종료 시각으로 제한")
+    void admitWaitingUsersLimitsAdmitUntilToEndAt() {
+        LocalDateTime endAt = NOW.plusMinutes(2);
+        when(eventRepository.findOpenEvents(NOW)).thenReturn(List.of(openEvent(1L, endAt)));
+
+        admissionScheduler.admitWaitingUsers();
+
+        Instant endAtInstant = endAt.atZone(ZONE).toInstant();
+        verify(queueRepository).admit(1L, NOW_INSTANT, endAtInstant, BATCH_SIZE,
+                endAtInstant.plus(Duration.ofHours(1)));
+    }
+
+    @Test
+    @DisplayName("처리 시점에 이미 종료된 이벤트는 입장 처리하지 않음")
+    void admitWaitingUsersSkipsEndedEvent() {
+        when(eventRepository.findOpenEvents(NOW)).thenReturn(List.of(openEvent(1L, NOW)));
+
+        admissionScheduler.admitWaitingUsers();
+
+        verifyNoInteractions(queueRepository);
+    }
+
     private Event openEvent(Long id, LocalDateTime endAt) {
         Event event = Event.createEvent("test event", 100_000L, 100, 1,
                 NOW.minusMinutes(30), endAt, NOW.minusHours(1));

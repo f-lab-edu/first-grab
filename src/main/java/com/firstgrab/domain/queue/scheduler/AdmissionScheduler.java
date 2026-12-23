@@ -28,18 +28,24 @@ public class AdmissionScheduler {
 
     @Scheduled(fixedDelayString = "${admission.fixed-delay}")
     public void admitWaitingUsers() {
-        Instant now = Instant.now(clock);
-        List<Event> openEvents = eventRepository.findOpenEvents(LocalDateTime.ofInstant(now, clock.getZone()));
+        LocalDateTime roundStartedAt = LocalDateTime.now(clock);
+        List<Event> openEvents = eventRepository.findOpenEvents(roundStartedAt);
 
         for (Event event : openEvents) {
-            admit(event, now);
+            admit(event);
         }
     }
 
-    private void admit(Event event, Instant now) {
+    private void admit(Event event) {
         try {
-            Instant admitUntil = now.plus(admissionProperties.ttl());
-            Instant expireAt = event.getEndAt().plus(ACTIVE_TTL_BUFFER).atZone(clock.getZone()).toInstant();
+            Instant now = Instant.now(clock);
+            Instant endAt = event.getEndAt().atZone(clock.getZone()).toInstant();
+            if (!now.isBefore(endAt)) {
+                return;
+            }
+
+            Instant admitUntil = min(now.plus(admissionProperties.ttl()), endAt);
+            Instant expireAt = endAt.plus(ACTIVE_TTL_BUFFER);
 
             long admitted = queueRepository.admit(
                     event.getId(), now, admitUntil, admissionProperties.batchSize(), expireAt);
@@ -49,5 +55,9 @@ public class AdmissionScheduler {
         } catch (RuntimeException e) {
             log.error("Admission failed, eventId={}", event.getId(), e);
         }
+    }
+
+    private Instant min(Instant a, Instant b) {
+        return a.isBefore(b) ? a : b;
     }
 }
